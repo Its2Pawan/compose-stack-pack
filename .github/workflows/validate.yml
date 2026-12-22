@@ -1,0 +1,25 @@
+name: Validate compose stacks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: python3 scripts/validate.py
+      - run: |
+          for stack in lavalink-music-bot wordpress-stack node-api-stack; do cp "$stack/.env.example" "$stack/.env"; done
+          cp lavalink-music-bot/bot/Dockerfile.example lavalink-music-bot/bot/Dockerfile
+          cp node-api-stack/api/Dockerfile.example node-api-stack/api/Dockerfile
+      - run: docker compose -f lavalink-music-bot/compose.yaml config --quiet
+      - run: docker compose -f wordpress-stack/compose.yaml config --quiet
+      - run: docker compose -f node-api-stack/compose.yaml config --quiet
