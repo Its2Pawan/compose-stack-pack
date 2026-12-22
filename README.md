@@ -15,18 +15,76 @@ Production-ready **Docker Compose templates** by [Its2Pawan](https://github.com/
 | [wordpress-stack](wordpress-stack/) | WordPress + MariaDB + Redis | `wordpress:6-php8.3-apache`, `mariadb:11.4`, `redis:7.4-alpine` | `127.0.0.1:8080` |
 | [node-api-stack](node-api-stack/) | Node API + Postgres + Redis | your API build, `postgres:16-alpine`, `redis:7.4-alpine` | `127.0.0.1:3000` |
 
-## Quickstart (any stack)
+## Direct use
+
+Clone once, then run the stack you want. Every stack needs its `.env`
+filled in first (replace every `CHANGE_ME` — the stacks refuse to start
+with a required secret missing).
+
 ```bash
-cd wordpress-stack          # or lavalink-music-bot / node-api-stack
+git clone https://github.com/Its2Pawan/compose-stack-pack.git
+cd compose-stack-pack
+```
+
+### WordPress stack (WordPress + MariaDB + Redis)
+
+```bash
+cd wordpress-stack
 cp .env.example .env        # replace every CHANGE_ME value
 docker compose config       # review the rendered config on YOUR machine
 docker compose up -d
 docker compose ps           # wait for (healthy)
-docker compose logs -f
+# site: http://127.0.0.1:8080 (localhost only — put a TLS reverse proxy in front)
+docker compose logs -f wordpress
 ```
 
+### Node API stack (Node API + Postgres + Redis)
+
+```bash
+cd node-api-stack
+cp .env.example .env        # replace every CHANGE_ME value
+# put your API code in ./api/ with a Dockerfile (see api/Dockerfile.example),
+# exposing GET /health
+docker compose config
+docker compose up -d --build
+docker compose ps           # wait for (healthy)
+curl http://127.0.0.1:3000/health
+```
+
+### Lavalink music bot stack (Lavalink + Node bot)
+
+```bash
+cd lavalink-music-bot
+cp .env.example .env        # DISCORD_TOKEN + LAVALINK_PASSWORD, no CHANGE_ME left
+# put your bot code in ./bot/ with a Dockerfile (see bot/Dockerfile.example)
+docker compose config
+docker compose up -d --build
+docker compose ps           # bot starts only after Lavalink is (healthy)
+docker compose logs -f lavalink bot
+# Lavalink itself is internal-only: nothing is published to the host.
+```
+
+Stop any stack with `docker compose down` (add `-v` only if you also
+want to delete its data volumes).
+
+> Note: this pack publishes no images of its own — there is no
+> `docker pull ghcr.io/its2pawan/compose-stack-pack`. The stacks pull
+> their pinned upstream images (WordPress, MariaDB, Postgres, Redis,
+> Lavalink) and build your bot/API locally. Prebuilt template images
+> live in the sister repo:
+> [dockerfile-templates](https://github.com/Its2Pawan/dockerfile-templates)
+> (`ghcr.io/its2pawan/python-api`, `node-api`, `java-lavalink`,
+> `static-site` — pullable after that repo's build workflow has run and
+> its packages are set to Public).
+
 ## Validation (honest note)
-These templates were validated on the build machine with `scripts/validate.py` (PyYAML `safe_load` + structure checks: restart policy, healthchecks, pinned tags, log rotation, placeholders, secret scan). **Docker was not installed on that machine, so `docker compose config` was NOT run there** — run it yourself after copying `.env` (see Quickstart). Do not treat YAML-parse validation as a full Compose render.
+These templates were validated on the build machine with `scripts/validate.py` (PyYAML `safe_load` + structure checks: restart policy, healthchecks, pinned tags, log rotation, placeholders, secret scan). **Docker was not installed on that machine, so `docker compose config` was NOT run there** — run it yourself after copying `.env` (see Direct use). Do not treat YAML-parse validation as a full Compose render.
+
+CI closes that gap: the [validate workflow](.github/workflows/validate.yml)
+runs on every push/PR — `scripts/validate.py` plus a real
+`docker compose config` render for each of the three stacks on a
+GitHub-hosted runner (which ships Docker). It only counts as verified
+once that workflow has actually run green on GitHub.
 
 ```bash
 python3 scripts/validate.py   # needs PyYAML: pip install pyyaml
