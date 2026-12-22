@@ -1,0 +1,75 @@
+name: wordpress-stack
+services:
+  wordpress:
+    image: wordpress:6-php8.3-apache
+    container_name: wordpress
+    restart: unless-stopped
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: "${WORDPRESS_DB_NAME:-wordpress}"
+      WORDPRESS_DB_USER: "${WORDPRESS_DB_USER:-wordpress}"
+      WORDPRESS_DB_PASSWORD: "${WORDPRESS_DB_PASSWORD:?set in .env}"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_REDIS_HOST', 'redis');
+        define('WP_REDIS_PORT', 6379);
+        define('FORCE_SSL_ADMIN', true);
+    volumes: [wordpress-data:/var/www/html]
+    ports: ["127.0.0.1:${WORDPRESS_PORT:-8080}:80"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    networks: [internal, egress]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/ || wget -q -O- http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    deploy: {resources: {limits: {cpus: "2.0", memory: 1024M}}}
+    logging: &default-logging
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    security_opt: ["no-new-privileges:true"]
+  db:
+    image: mariadb:11.4
+    container_name: wordpress-db
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_DATABASE: "${WORDPRESS_DB_NAME:-wordpress}"
+      MARIADB_USER: "${WORDPRESS_DB_USER:-wordpress}"
+      MARIADB_PASSWORD: "${WORDPRESS_DB_PASSWORD:?set in .env}"
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD:?set in .env}"
+    volumes: [db-data:/var/lib/mysql]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    deploy: {resources: {limits: {cpus: "2.0", memory: 1024M}}}
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+  redis:
+    image: redis:7.4-alpine
+    container_name: wordpress-redis
+    restart: unless-stopped
+    # Object cache only. Install "Redis Object Cache" plugin in WP and enable it.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    user: "999:999"
+    volumes: [redis-data:/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy: {resources: {limits: {cpus: "0.5", memory: 384M}}}
+    logging: *default-logging
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+networks:
+  internal: {internal: true}
+  egress: {}
+volumes: {wordpress-data: {}, db-data: {}, redis-data: {}}

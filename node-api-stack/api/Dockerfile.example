@@ -1,0 +1,10 @@
+# Example only — rename to Dockerfile inside ./api with your API code.
+# Your app must expose GET /health returning 200.
+FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+EXPOSE 3000
+CMD ["node", "index.js"]
